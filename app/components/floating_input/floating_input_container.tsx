@@ -29,6 +29,8 @@ import {getLabelPositions} from './utils';
 
 const BORDER_DEFAULT_WIDTH = 1;
 const BORDER_FOCUSED_WIDTH = 2;
+const FILLED_FIELD_TINT = 0.06;
+const BORDER_FOCUSED_WIDTH = 2;
 
 // Expose the input's value/testID to the accessibility tree only in E2E builds so
 // Maestro can read the typed value. Gated so real builds are byte-for-byte unchanged.
@@ -84,7 +86,7 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
         paddingHorizontal: 16,
         color: theme.centerChannelColor,
         borderColor: changeOpacity(theme.centerChannelColor, 0.16),
-        borderRadius: 4,
+        borderRadius: 12,
         borderWidth: BORDER_DEFAULT_WIDTH,
         backgroundColor: theme.centerChannelBg,
         gap: 8,

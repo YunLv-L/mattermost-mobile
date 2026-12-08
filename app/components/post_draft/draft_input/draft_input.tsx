@@ -19,7 +19,7 @@ import {navigateToScreen} from '@screens/navigation';
 import CallbackStore from '@store/callback_store';
 import {useCurrentScreen} from '@store/navigation_store';
 import {persistentNotificationsConfirmation} from '@utils/post';
-import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
+import {blendColors, changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 
 import PostInput from '../post_input';
 import QuickActions from '../quick_actions';

@@ -34,7 +34,8 @@ const getStyleSheet = makeStyleSheetFromTheme((theme) => {
         },
         sendButton: {
             backgroundColor: theme.buttonBg,
-            borderRadius: 4,
+            borderRadius: 18,
+        height: 36,
             height: 32,
             width: 80,
             alignItems: 'center',
