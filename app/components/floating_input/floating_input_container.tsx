@@ -22,13 +22,14 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import CompassIcon from '@components/compass_icon';
-import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
+import {blendColors, changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
 import {typography} from '@utils/typography';
 
 import {getLabelPositions} from './utils';
 
 const BORDER_DEFAULT_WIDTH = 1;
 const BORDER_FOCUSED_WIDTH = 2;
+const FILLED_FIELD_TINT = 0.06;
 
 // Expose the input's value/testID to the accessibility tree only in E2E builds so
 // Maestro can read the typed value. Gated so real builds are byte-for-byte unchanged.
@@ -79,14 +80,15 @@ const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     },
     textInput: {
         flexDirection: 'row',
+        alignItems: 'center',
         paddingTop: 12,
         paddingBottom: 12,
         paddingHorizontal: 16,
         color: theme.centerChannelColor,
-        borderColor: changeOpacity(theme.centerChannelColor, 0.16),
+        borderColor: 'transparent',
         borderRadius: 12,
         borderWidth: BORDER_DEFAULT_WIDTH,
-        backgroundColor: theme.centerChannelBg,
+        backgroundColor: blendColors(theme.centerChannelBg, theme.centerChannelColor, FILLED_FIELD_TINT),
         gap: 8,
     },
 }));
