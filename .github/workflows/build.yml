@@ -25,7 +25,7 @@ jobs:
         node-version: '22'
 
     - name: Install dependencies
-      run: npm install --legacy-peer-deps
+      run: npm install --legacy-peer-deps && npm install expo-linking
 
     - name: Setup Android SDK and config
       run: |
