@@ -25,7 +25,7 @@ jobs:
         node-version: '22'
 
     - name: Install dependencies
-      run: npm ci
+      run: npm install --legacy-peer-deps
 
     - name: Setup Android SDK and config
       run: |
