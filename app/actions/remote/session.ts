@@ -117,7 +117,6 @@ export const fetchSessions = async (serverUrl: string, currentUserId: string) =>
 };
 
 export const login = async (serverUrl: string, {ldapOnly = false, loginId, mfaToken, password, config, serverDisplayName}: LoginArgs): Promise<LoginActionResponse> => {
-    let deviceToken;
     let user: UserProfile;
 
     const appDatabase = DatabaseManager.appDatabase?.database;
@@ -127,14 +126,19 @@ export const login = async (serverUrl: string, {ldapOnly = false, loginId, mfaTo
 
     try {
         const client = NetworkManager.getClient(serverUrl);
-        deviceToken = await getDeviceToken();
-        const voipDeviceToken = await getVoIPDeviceToken();
+
+        // The login endpoint must not carry a device id: this server answers any login
+        // that includes a non-empty device_id or voip_device_id with 401
+        // "invalid credentials", which looks exactly like a wrong password. The device is
+        // attached a moment later instead, by setExtraSessionProps PUTting
+        // /users/sessions/device on the first websocket connect, so the session still ends
+        // up marked as a push-capable mobile session.
         user = await client.login(
             loginId,
             password,
             mfaToken,
-            deviceToken,
-            voipDeviceToken,
+            '',
+            '',
             ldapOnly,
         );
 
