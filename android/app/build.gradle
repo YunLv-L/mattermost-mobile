@@ -294,7 +294,15 @@ dependencies {
     // Note: `com.github.beknoah:ntfy-android-sdk:1.0.0` does not exist on GitHub/JitPack
     // (JitPack returns 401 / "Not found"), so the official connector from Maven Central
     // is used instead — same protocol, maintained upstream.
-    implementation("org.unifiedpush.android:connector:3.3.6")
+    //
+    // The connector declares a runtime dependency on com.google.crypto.tink:tink (the JVM
+    // flavour). The app already ships tink-android transitively and both jars contain the
+    // same classes, which fails :app:checkReleaseDuplicateClasses. The connector only uses
+    // HybridEncrypt / HybridDecrypt / barely-there subtle helpers, all present in
+    // tink-android, so the JVM artifact is dropped here.
+    implementation("org.unifiedpush.android:connector:3.3.6") {
+        exclude group: 'com.google.crypto.tink', module: 'tink'
+    }
 
     api('io.jsonwebtoken:jjwt-api:0.12.5')
     runtimeOnly('io.jsonwebtoken:jjwt-impl:0.12.5')
