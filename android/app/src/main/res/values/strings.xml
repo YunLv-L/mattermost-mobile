@@ -7,7 +7,7 @@
 
     <!-- ntfy server the app subscribes to directly. Point this at the self-hosted instance
          to keep messages off the public server; no rebuild of anything else is needed. -->
-    <string name="ntfy_push_server_url" translatable="false">https://ntfy.sh</string>
+    <string name="ntfy_push_server_url" translatable="false">https://ntfy.yunlv-l.top</string>
 
     <!-- Bearer token for the subscription, required when the ntfy server turns auth on.
          Leave empty for open servers. -->
