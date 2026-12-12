@@ -48,7 +48,6 @@ import {
     shouldUseUnifiedPush,
     startUnifiedPushService,
     stopUnifiedPushService,
-    UNIFIED_PUSH_PREFIX,
 } from '@utils/unified_push';
 
 const messages = defineMessages({
@@ -140,7 +139,7 @@ class PushNotificationsSingleton {
 
         await storeDeviceToken(token);
         this.configured = true;
-        logDebug('UnifiedPush endpoint registered', `${UNIFIED_PUSH_PREFIX}-v1:${endpoint.slice(0, 24)}...`);
+        logDebug('UnifiedPush endpoint registered', `${buildUnifiedPushDeviceToken(endpoint).slice(0, 40)}...`);
 
         await this.reportDeviceToken(token);
     };

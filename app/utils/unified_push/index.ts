@@ -178,8 +178,15 @@ export const unregisterUnifiedPush = async (): Promise<boolean> => {
 };
 
 /**
- * Builds the device token sent to the server: `android_up-v1:<endpoint>`.
- * The `-v1` suffix mirrors the `android_rn-v2:` / `apple_rn-v2:` convention so the
- * server can tell the transports apart.
+ * Builds the device token sent to the server: `android_rn:<endpoint>`.
+ *
+ * The prefix is not ours to choose. Mattermost 12 validates device ids against its own
+ * list of client prefixes and rejects anything else twice: `400 invalid_body_param`
+ * on PUT /users/sessions/device, and a plain `401 invalid credentials` at login, which
+ * is indistinguishable from a wrong password. A self-made `android_up-v1:` prefix hit
+ * both, so the endpoint now travels under the Android React Native prefix.
+ *
+ * Telling the transports apart is the gateway's job, and it does not need the prefix:
+ * an FCM token never contains a URL scheme.
  */
-export const buildUnifiedPushDeviceToken = (endpoint: string) => `${UNIFIED_PUSH_PREFIX}-v1:${endpoint}`;
+export const buildUnifiedPushDeviceToken = (endpoint: string) => `${Device.PUSH_NOTIFY_ANDROID_REACT_NATIVE}:${endpoint}`;
