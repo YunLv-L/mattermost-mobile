@@ -47,6 +47,7 @@ import {
     requestUnifiedPushEndpoint,
     shouldUseUnifiedPush,
     startUnifiedPushService,
+    stopUnifiedPushService,
     UNIFIED_PUSH_PREFIX,
 } from '@utils/unified_push';
 
@@ -100,10 +101,16 @@ class PushNotificationsSingleton {
         // FCM needs Google Play Services. Without it the token registration below would
         // fail silently, so the endpoint comes from a UnifiedPush distributor instead.
         if (await shouldUseUnifiedPush()) {
+            // Start the keep-alive service before registration, not after: it has to exist
+            // even when no distributor is installed yet, and this is the only moment
+            // Android allows a foreground service to be started from.
+            startUnifiedPushService();
             await this.registerUnifiedPush();
             return;
         }
 
+        // FCM is usable, so the UnifiedPush keep-alive service has nothing to keep alive.
+        stopUnifiedPushService();
         Notifications.registerRemoteNotifications();
 
         // Never call Notifications.registerPushKit() — PushKit is owned by

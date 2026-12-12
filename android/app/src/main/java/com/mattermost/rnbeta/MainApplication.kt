@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
+import android.util.Log
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -56,6 +57,14 @@ class MainApplication : Application(), ReactApplication, INotificationsApplicati
 
         // Initialize Sentry early for native crash reporting
         RNSentrySDK.init(this)
+
+        // Without Play Services FCM cannot wake the process, so the UnifiedPush keep-alive
+        // service has to be up before anything else can be relied on. It is started
+        // unconditionally and torn down from JS when FCM turns out to be usable: a wrong
+        // "Play Services is present" answer here used to mean no service at all and no
+        // notification to explain why.
+        Log.i("NtfyPush", "onCreate: starting the keep-alive service, hasGms=${NtfyPushAvailability.hasGooglePlayServices(this)}")
+        NtfyPushForegroundService.start(this)
 
         // Delete any previous temp files created by the app
         val tempFolder = File(applicationContext.cacheDir, RealPathUtil.CACHE_DIR_NAME)

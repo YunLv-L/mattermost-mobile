@@ -8,8 +8,6 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
 import org.json.JSONObject
 import org.unifiedpush.android.connector.UnifiedPush
 
@@ -40,9 +38,9 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
     @ReactMethod
     fun isGooglePlayServicesAvailable(promise: Promise) {
         try {
-            val status = GoogleApiAvailability.getInstance()
-                .isGooglePlayServicesAvailable(reactApplicationContext)
-            promise.resolve(status == ConnectionResult.SUCCESS)
+            val available = NtfyPushAvailability.hasGooglePlayServices(reactApplicationContext)
+            Log.i(NAME, "Google Play Services available=$available")
+            promise.resolve(available)
         } catch (e: Throwable) {
             promise.reject(E_GMS_CHECK_FAILED, e)
         }
@@ -71,6 +69,7 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
         val context = reactApplicationContext
 
         val stored = NtfyPushState.getEndpoint(context, instance)
+        Log.i(NAME, "register: instance=$instance cached=${!stored.isNullOrEmpty()}")
         if (!stored.isNullOrEmpty()) {
             promise.resolve(stored)
             return
@@ -79,11 +78,15 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
         val distributors = try {
             UnifiedPush.getDistributors(context).filter { it != context.packageName }
         } catch (e: Throwable) {
+            Log.e(NAME, "register: distributor lookup failed", e)
             promise.reject(E_DISTRIBUTOR_LOOKUP_FAILED, e)
             return
         }
 
+        Log.i(NAME, "register: distributors=$distributors")
+
         if (distributors.isEmpty()) {
+            Log.w(NAME, "register: no UnifiedPush distributor installed")
             promise.reject(
                 E_NO_DISTRIBUTOR,
                 "No UnifiedPush distributor is installed. Install the ntfy app to receive push notifications.",
@@ -93,6 +96,7 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
 
         // Prefer ntfy, fall back to whatever distributor the user has.
         val distributor = distributors.firstOrNull { it == NTFY_DISTRIBUTOR_PACKAGE } ?: distributors.first()
+        Log.i(NAME, "register: using distributor $distributor")
 
         pendingPromises.remove(instance)?.reject(E_SUPERSEDED, "Superseded by a newer registration")
 
@@ -156,6 +160,7 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
      */
     @ReactMethod
     fun startForegroundService() {
+        Log.i(NAME, "startForegroundService requested from JS")
         NtfyPushForegroundService.start(reactApplicationContext)
     }
 
