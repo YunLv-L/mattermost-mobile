@@ -57,7 +57,7 @@ object NtfyDirect {
     fun ensureStarted(context: Context): String {
         val application = context.applicationContext
         appContext = application
-        val endpoint = endpoint(application)
+        val endpoint = endpointFor(application)
 
         if (running) {
             return endpoint
@@ -83,7 +83,7 @@ object NtfyDirect {
         Log.i(TAG, "Embedded distributor stopped")
     }
 
-    fun endpoint(context: Context): String = "${baseUrl(context)}/${topic(context)}"
+    fun endpointFor(context: Context): String = "${baseUrl(context)}/${topic(context)}"
 
     private fun baseUrl(context: Context): String {
         val configured = context.getString(R.string.ntfy_push_server_url).trim().trimEnd('/')
@@ -148,12 +148,19 @@ object NtfyDirect {
             return
         }
 
-        val request = Request.Builder().url(url).apply {
-            val token = authToken(context)
-            if (token.isNotEmpty()) {
-                header("Authorization", "Bearer $token")
-            }
-        }.build()
+        val request = try {
+            Request.Builder().url(url).apply {
+                val token = authToken(context)
+                if (token.isNotEmpty()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }.build()
+        } catch (e: Throwable) {
+            // A malformed server URL is a configuration mistake, not a crash.
+            Log.e(TAG, "Could not build the request for $url", e)
+            running = false
+            return
+        }
 
         Log.i(TAG, "Subscribing to $url")
         try {
@@ -164,24 +171,24 @@ object NtfyDirect {
         }
     }
 
-    private inner class Listener : WebSocketListener() {
+    private class Listener : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            attempt = 0
-            Log.i(TAG, "Subscribed, connection open")
+            NtfyDirect.attempt = 0
+            Log.i(NtfyDirect.TAG, "Subscribed, connection open")
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            handle(text)
+            NtfyDirect.handle(text)
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            Log.w(TAG, "Subscription failed: ${t.javaClass.simpleName}: ${t.message}")
-            scheduleReconnect()
+            Log.w(NtfyDirect.TAG, "Subscription failed: ${t.javaClass.simpleName}: ${t.message}")
+            NtfyDirect.scheduleReconnect()
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            Log.i(TAG, "Subscription closed: $code $reason")
-            scheduleReconnect()
+            Log.i(NtfyDirect.TAG, "Subscription closed: $code $reason")
+            NtfyDirect.scheduleReconnect()
         }
     }
 
