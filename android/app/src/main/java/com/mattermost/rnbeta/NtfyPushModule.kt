@@ -128,6 +128,7 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
         try {
             UnifiedPush.unregister(reactApplicationContext, instance)
             NtfyPushState.clear(reactApplicationContext, instance)
+            NtfyPushForegroundService.stop(reactApplicationContext)
             promise.resolve(true)
         } catch (e: Throwable) {
             promise.reject(E_UNREGISTER_FAILED, e)
@@ -147,6 +148,20 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
     @ReactMethod
     fun getRegistrationError(promise: Promise) {
         promise.resolve(NtfyPushState.getRegistrationError(reactApplicationContext))
+    }
+
+    /**
+     * Keeps the process up so the distributor can reach it. Must be called while the app
+     * is in the foreground; Android 12+ rejects it from the background.
+     */
+    @ReactMethod
+    fun startForegroundService() {
+        NtfyPushForegroundService.start(reactApplicationContext)
+    }
+
+    @ReactMethod
+    fun stopForegroundService() {
+        NtfyPushForegroundService.stop(reactApplicationContext)
     }
 
     /** No-op, present so the module can be used through NativeEventEmitter if needed. */

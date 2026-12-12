@@ -22,6 +22,8 @@ type NtfyPushNativeModule = {
     getEndpoint: (instance: string) => Promise<string | null>;
     getLastMessage: () => Promise<string | null>;
     getRegistrationError: () => Promise<string | null>;
+    startForegroundService: () => void;
+    stopForegroundService: () => void;
 };
 
 // One registration per install is enough: the endpoint is device level, and every
@@ -114,6 +116,36 @@ export const getLastUnifiedPushMessage = async (): Promise<string | undefined> =
         return message || undefined;
     } catch {
         return undefined;
+    }
+};
+
+/**
+ * Keeps the process alive so the distributor can deliver messages. Without FCM there is no
+ * wake-up path, so an app reclaimed by the OS simply misses its pushes. Starting a
+ * foreground service from the background is forbidden on Android 12+, which is why this is
+ * called while the app is in the foreground; the native side swallows a refusal.
+ */
+export const startUnifiedPushService = () => {
+    if (!nativeModule) {
+        return;
+    }
+
+    try {
+        nativeModule.startForegroundService();
+    } catch (error) {
+        logWarning('UnifiedPush: could not start the keep-alive service', error);
+    }
+};
+
+export const stopUnifiedPushService = () => {
+    if (!nativeModule) {
+        return;
+    }
+
+    try {
+        nativeModule.stopForegroundService();
+    } catch (error) {
+        logWarning('UnifiedPush: could not stop the keep-alive service', error);
     }
 };
 

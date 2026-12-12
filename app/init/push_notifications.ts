@@ -46,6 +46,7 @@ import {
     buildUnifiedPushDeviceToken,
     requestUnifiedPushEndpoint,
     shouldUseUnifiedPush,
+    startUnifiedPushService,
     UNIFIED_PUSH_PREFIX,
 } from '@utils/unified_push';
 
@@ -117,6 +118,12 @@ class PushNotificationsSingleton {
         }
 
         const token = buildUnifiedPushDeviceToken(endpoint);
+
+        // The app is in the foreground here, which is the only moment Android allows a
+        // foreground service to be started. Doing it before the token comparison means the
+        // service also comes back up on every launch, not just on first registration.
+        startUnifiedPushService();
+
         const previousToken = await getDeviceToken();
         if (previousToken === token) {
             logDebug('UnifiedPush: endpoint unchanged, nothing to report');

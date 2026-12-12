@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Mattermost Beta</string>
+    <string name="ntfy_service_channel_name">Push connection</string>
+    <string name="ntfy_service_channel_description">Keeps the push connection open on devices without Google Play Services.</string>
+    <string name="ntfy_service_title">Push notifications active</string>
+    <string name="ntfy_service_text">Keeping the UnifiedPush connection alive. Tap to open Mattermost.</string>
     <string name="inAppPinCode_title">in-App Pincode</string>
     <string name="inAppPinCode_description">Require users to authenticate as the owner of the phone before using the app. Prompts for fingerprint or passcode when the app first opens and when the app has been in the background for more than 5 minutes.</string>
     <string name="blurApplicationScreen_title">Blur Application Screen</string>

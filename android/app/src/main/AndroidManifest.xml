@@ -24,8 +24,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
 
-    <!-- Opt out of react-native-nitro-bg-timer-plus foreground service (Play Store special-use review not needed) -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+    <!-- The UnifiedPush keep-alive service runs as specialUse: dataSync is capped to six
+         hours per day on Android 15+, which defeats an always-on push channel. This also
+         re-enables the permission for react-native-nitro-bg-timer-plus, which used to be
+         stripped here; shipping on Play now needs a special-use declaration. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Legacy Bluetooth permissions required on API 30. -->
     <uses-permission android:name="android.permission.BLUETOOTH"
@@ -117,6 +120,18 @@
           <action android:name="org.unifiedpush.android.connector.TEMP_UNAVAILABLE" />
         </intent-filter>
       </receiver>
+      <!-- Keep-alive foreground service. Without FCM nothing wakes a reclaimed process
+           when the distributor broadcasts, so this holds the process up. -->
+      <service
+          android:name=".NtfyPushForegroundService"
+          android:enabled="true"
+          android:exported="false"
+          android:foregroundServiceType="specialUse"
+          android:stopWithTask="false">
+        <property
+            android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+            android:value="Keeps the UnifiedPush (ntfy) registration alive so push notifications reach devices without Google Play Services." />
+      </service>
       <activity
         android:name="com.mattermost.rnshare.ShareActivity"
         android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
