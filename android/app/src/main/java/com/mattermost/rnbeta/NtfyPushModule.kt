@@ -126,11 +126,33 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
         handler.postDelayed(timeout, REGISTRATION_TIMEOUT_MS)
     }
 
+    /**
+     * Embedded distributor: no external app required.
+     *
+     * The topic is generated locally, so the endpoint exists the moment the connection is
+     * opened — there is no distributor to wait on and no 30 second timeout. The registration
+     * is persisted under [instance] just like the connector's, so the JavaScript side does
+     * not care which transport produced it.
+     */
+    @ReactMethod
+    fun registerEmbedded(instance: String, promise: Promise) {
+        try {
+            val endpoint = NtfyDirect.ensureStarted(reactApplicationContext)
+            NtfyPushState.saveEndpoint(reactApplicationContext, instance, endpoint)
+            Log.i(NAME, "registerEmbedded: endpoint=$endpoint")
+            promise.resolve(endpoint)
+        } catch (e: Throwable) {
+            Log.e(NAME, "registerEmbedded failed", e)
+            promise.reject(E_EMBEDDED_FAILED, e)
+        }
+    }
+
     /** Drops the registration for [instance]; the app server stops getting messages for it. */
     @ReactMethod
     fun unregister(instance: String, promise: Promise) {
         try {
             UnifiedPush.unregister(reactApplicationContext, instance)
+            NtfyDirect.stop()
             NtfyPushState.clear(reactApplicationContext, instance)
             NtfyPushForegroundService.stop(reactApplicationContext)
             promise.resolve(true)
@@ -211,6 +233,7 @@ class NtfyPushModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
         private const val REGISTRATION_TIMEOUT_MS = 30_000L
 
         private const val E_GMS_CHECK_FAILED = "E_GMS_CHECK_FAILED"
+        private const val E_EMBEDDED_FAILED = "E_EMBEDDED_FAILED"
         private const val E_DISTRIBUTOR_LOOKUP_FAILED = "E_DISTRIBUTOR_LOOKUP_FAILED"
         private const val E_NO_DISTRIBUTOR = "E_NO_DISTRIBUTOR"
         private const val E_REGISTER_FAILED = "E_REGISTER_FAILED"

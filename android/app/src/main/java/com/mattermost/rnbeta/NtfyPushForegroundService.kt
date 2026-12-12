@@ -36,6 +36,14 @@ class NtfyPushForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "onCreate: sdk=${Build.VERSION.SDK_INT} device=${Build.MANUFACTURER} ${Build.MODEL}")
+
+        // The service owns the subscription: as long as it is up the app is reachable, and
+        // when the OS kills the process both go away together.
+        try {
+            Log.i(TAG, "Embedded endpoint ${NtfyDirect.ensureStarted(this)}")
+        } catch (e: Throwable) {
+            Log.e(TAG, "Could not start the embedded distributor", e)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

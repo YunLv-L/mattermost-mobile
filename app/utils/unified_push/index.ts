@@ -18,6 +18,7 @@ type NtfyPushNativeModule = {
     isGooglePlayServicesAvailable: () => Promise<boolean>;
     getDistributors: () => Promise<string[]>;
     register: (instance: string) => Promise<string>;
+    registerEmbedded: (instance: string) => Promise<string>;
     unregister: (instance: string) => Promise<boolean>;
     getEndpoint: (instance: string) => Promise<string | null>;
     getLastMessage: () => Promise<string | null>;
@@ -76,12 +77,26 @@ export const getUnifiedPushDistributors = async (): Promise<string[]> => {
 };
 
 /**
- * Resolves with the endpoint registered with the distributor, or undefined when there is
- * none (no distributor installed, registration denied, timeout).
+ * Resolves with the endpoint for this device, or undefined when none is available.
+ *
+ * The embedded distributor is tried first: it generates the topic locally, so it always
+ * answers immediately and needs nothing installed. Only when it fails do we fall back to an
+ * external distributor, which is the path that can be missing, denied or time out.
  */
 export const requestUnifiedPushEndpoint = async (): Promise<string | undefined> => {
     if (!nativeModule) {
         return undefined;
+    }
+
+    if (typeof nativeModule.registerEmbedded === 'function') {
+        try {
+            const embedded = await nativeModule.registerEmbedded(UNIFIED_PUSH_INSTANCE);
+            if (embedded) {
+                return embedded;
+            }
+        } catch (error) {
+            logWarning('UnifiedPush: embedded transport failed, falling back to a distributor', error);
+        }
     }
 
     try {

@@ -44,7 +44,7 @@ class NtfyPushService : MessagingReceiver() {
         // this is refused from the background; the notification below still goes out.
         NtfyPushForegroundService.start(context)
 
-        renderNotification(context, payload)
+        render(context, payload)
 
         emit(
             EVENT_MESSAGE,
@@ -68,62 +68,6 @@ class NtfyPushService : MessagingReceiver() {
         emit(EVENT_UNREGISTERED, instance, JSONObject())
     }
 
-    /**
-     * Hands the payload to the same pipeline FCM messages go through:
-     * [PushNotification.get] resolves to [CustomPushNotification] because
-     * `MainApplication` implements `INotificationsApplication`. That keeps the existing
-     * behaviour for free — receipt ACK, signature check, per-channel grouping, the reply
-     * action and the "already looking at this channel" suppression.
-     */
-    private fun renderNotification(context: Context, payload: String) {
-        val bundle = payloadToBundle(payload) ?: return
-        if (bundle.isEmpty) {
-            Log.w(TAG, "UnifiedPush payload carried no data, nothing to render")
-            return
-        }
-
-        try {
-            PushNotification.get(context, bundle).onReceived()
-        } catch (e: Throwable) {
-            Log.w(TAG, "Could not render the UnifiedPush message", e)
-        }
-    }
-
-    /**
-     * FCM data messages reach this app as a string-only Bundle, and the notification code
-     * relies on that (it calls getString("is_crt_enabled") == "true" and friends). Every
-     * scalar is therefore flattened to a string here, so a JSON payload with real booleans
-     * or numbers cannot throw a ClassCastException deeper in.
-     *
-     * Servers that wrap the Mattermost payload as {"data": {...}} are unwrapped.
-     */
-    private fun payloadToBundle(payload: String): Bundle? {
-        val root = try {
-            JSONObject(payload)
-        } catch (e: Exception) {
-            Log.w(TAG, "UnifiedPush payload is not a JSON object", e)
-            return null
-        }
-
-        val flat = JSONObject(root.toString())
-        root.optJSONObject("data")?.let { data ->
-            data.keys().forEach { key ->
-                if (!flat.has(key)) {
-                    flat.put(key, data.get(key))
-                }
-            }
-        }
-
-        val bundle = Bundle()
-        flat.keys().forEach { key ->
-            if (flat.isNull(key)) {
-                return@forEach
-            }
-            bundle.putString(key, flat.get(key).toString())
-        }
-        return bundle
-    }
-
     private fun emit(type: String, instance: String, data: JSONObject) {
         NtfyPushState.listener?.invoke(
             JSONObject()
@@ -141,6 +85,65 @@ class NtfyPushService : MessagingReceiver() {
         const val EVENT_MESSAGE = "message"
         const val EVENT_REGISTRATION_FAILED = "registrationFailed"
         const val EVENT_UNREGISTERED = "unregistered"
+
+        /**
+         * Single rendering entry point, shared by the distributor broadcasts and by
+         * [NtfyDirect]'s embedded connection.
+         *
+         * Hands the payload to the same pipeline FCM messages go through:
+         * [PushNotification.get] resolves to [CustomPushNotification] because
+         * `MainApplication` implements `INotificationsApplication`. That keeps the existing
+         * behaviour for free — receipt ACK, signature check, per-channel grouping, the reply
+         * action and the "already looking at this channel" suppression.
+         */
+        fun render(context: Context, payload: String) {
+            val bundle = payloadToBundle(payload) ?: return
+            if (bundle.isEmpty) {
+                Log.w(TAG, "Push payload carried no data, nothing to render")
+                return
+            }
+
+            try {
+                PushNotification.get(context, bundle).onReceived()
+            } catch (e: Throwable) {
+                Log.w(TAG, "Could not render the push message", e)
+            }
+        }
+
+        /**
+         * FCM data messages reach this app as a string-only Bundle, and the notification code
+         * relies on that (it calls getString("is_crt_enabled") == "true" and friends). Every
+         * scalar is therefore flattened to a string here, so a JSON payload with real booleans
+         * or numbers cannot throw a ClassCastException deeper in.
+         *
+         * Servers that wrap the Mattermost payload as {"data": {...}} are unwrapped.
+         */
+        private fun payloadToBundle(payload: String): Bundle? {
+            val root = try {
+                JSONObject(payload)
+            } catch (e: Exception) {
+                Log.w(TAG, "Push payload is not a JSON object", e)
+                return null
+            }
+
+            val flat = JSONObject(root.toString())
+            root.optJSONObject("data")?.let { data ->
+                data.keys().forEach { key ->
+                    if (!flat.has(key)) {
+                        flat.put(key, data.get(key))
+                    }
+                }
+            }
+
+            val bundle = Bundle()
+            flat.keys().forEach { key ->
+                if (flat.isNull(key)) {
+                    return@forEach
+                }
+                bundle.putString(key, flat.get(key).toString())
+            }
+            return bundle
+        }
     }
 }
 
