@@ -1,0 +1,138 @@
+// Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
+// See LICENSE.txt for license information.
+
+import {NativeModules, Platform} from 'react-native';
+
+import {Device} from '@constants';
+import {logWarning} from '@utils/log';
+
+/**
+ * UnifiedPush (ntfy) transport.
+ *
+ * Devices without Google Play Services cannot receive FCM messages, so the push endpoint
+ * has to come from a UnifiedPush distributor instead. The native side (NtfyPushModule)
+ * talks to the distributor; this module only exposes what the app needs.
+ */
+
+type NtfyPushNativeModule = {
+    isGooglePlayServicesAvailable: () => Promise<boolean>;
+    getDistributors: () => Promise<string[]>;
+    register: (instance: string) => Promise<string>;
+    unregister: (instance: string) => Promise<boolean>;
+    getEndpoint: (instance: string) => Promise<string | null>;
+    getLastMessage: () => Promise<string | null>;
+    getRegistrationError: () => Promise<string | null>;
+};
+
+// One registration per install is enough: the endpoint is device level, and every
+// connected server receives the same device token.
+export const UNIFIED_PUSH_INSTANCE = 'mattermost';
+
+export const UNIFIED_PUSH_PREFIX = Device.PUSH_NOTIFY_ANDROID_UNIFIED_PUSH;
+
+const nativeModule = NativeModules.NtfyPush as NtfyPushNativeModule | undefined;
+
+export const isUnifiedPushAvailable = () => Platform.OS === 'android' && Boolean(nativeModule);
+
+/**
+ * `false` when Google Play Services is missing, disabled or outdated. Any failure is
+ * treated as available so an unexpected native error never strands the app on a
+ * transport it cannot use.
+ */
+export const hasGooglePlayServices = async (): Promise<boolean> => {
+    if (!nativeModule) {
+        return true;
+    }
+
+    try {
+        return await nativeModule.isGooglePlayServicesAvailable();
+    } catch {
+        return true;
+    }
+};
+
+/** True when FCM cannot work and push has to go through UnifiedPush instead. */
+export const shouldUseUnifiedPush = async (): Promise<boolean> => {
+    if (!isUnifiedPushAvailable()) {
+        return false;
+    }
+
+    const gmsAvailable = await hasGooglePlayServices();
+    return !gmsAvailable;
+};
+
+export const getUnifiedPushDistributors = async (): Promise<string[]> => {
+    if (!nativeModule) {
+        return [];
+    }
+
+    try {
+        return await nativeModule.getDistributors();
+    } catch {
+        return [];
+    }
+};
+
+/**
+ * Resolves with the endpoint registered with the distributor, or undefined when there is
+ * none (no distributor installed, registration denied, timeout).
+ */
+export const requestUnifiedPushEndpoint = async (): Promise<string | undefined> => {
+    if (!nativeModule) {
+        return undefined;
+    }
+
+    try {
+        const endpoint = await nativeModule.register(UNIFIED_PUSH_INSTANCE);
+        return endpoint || undefined;
+    } catch (error) {
+        logWarning('UnifiedPush: registration failed', error);
+        return undefined;
+    }
+};
+
+export const getStoredUnifiedPushEndpoint = async (): Promise<string | undefined> => {
+    if (!nativeModule) {
+        return undefined;
+    }
+
+    try {
+        const endpoint = await nativeModule.getEndpoint(UNIFIED_PUSH_INSTANCE);
+        return endpoint || undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+export const getLastUnifiedPushMessage = async (): Promise<string | undefined> => {
+    if (!nativeModule) {
+        return undefined;
+    }
+
+    try {
+        const message = await nativeModule.getLastMessage();
+        return message || undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+export const unregisterUnifiedPush = async (): Promise<boolean> => {
+    if (!nativeModule) {
+        return false;
+    }
+
+    try {
+        return await nativeModule.unregister(UNIFIED_PUSH_INSTANCE);
+    } catch (error) {
+        logWarning('UnifiedPush: unregister failed', error);
+        return false;
+    }
+};
+
+/**
+ * Builds the device token sent to the server: `android_up-v1:<endpoint>`.
+ * The `-v1` suffix mirrors the `android_rn-v2:` / `apple_rn-v2:` convention so the
+ * server can tell the transports apart.
+ */
+export const buildUnifiedPushDeviceToken = (endpoint: string) => `${UNIFIED_PUSH_PREFIX}-v1:${endpoint}`;

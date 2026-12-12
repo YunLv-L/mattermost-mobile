@@ -2,6 +2,7 @@
 // See LICENSE.txt for license information.
 
 import RNUtils from '@mattermost/rnutils/src';
+import {nativeApplicationVersion} from 'expo-application';
 import {defineMessages} from 'react-intl';
 import {AppState, DeviceEventEmitter, Platform, type EmitterSubscription} from 'react-native';
 import {
@@ -15,7 +16,7 @@ import {
     type Registered,
     type RegistrationError,
 } from 'react-native-notifications';
-import {requestNotifications} from 'react-native-permissions';
+import {checkNotifications, requestNotifications, RESULTS} from 'react-native-permissions';
 
 import {storeDeviceToken} from '@actions/app/global';
 import {markChannelAsViewed} from '@actions/local/channel';
@@ -28,6 +29,8 @@ import {EphemeralModeAuditEventKind} from '@constants/ephemeral_mode';
 import DatabaseManager from '@database/manager';
 import {DEFAULT_LOCALE, getLocalizedMessage} from '@i18n';
 import EphemeralModeManager from '@managers/ephemeral_mode_manager';
+import NetworkManager from '@managers/network_manager';
+import {getDeviceToken} from '@queries/app/global';
 import {getServerDisplayName} from '@queries/app/servers';
 import {getCurrentChannelId} from '@queries/servers/system';
 import {getIsCRTEnabled, getThreadById} from '@queries/servers/thread';
@@ -39,6 +42,12 @@ import {isBetaApp} from '@utils/general';
 import {isMainActivity, isTablet} from '@utils/helpers';
 import {logDebug, logError, logInfo, logWarning} from '@utils/log';
 import {convertToNotificationData} from '@utils/notification';
+import {
+    buildUnifiedPushDeviceToken,
+    requestUnifiedPushEndpoint,
+    shouldUseUnifiedPush,
+    UNIFIED_PUSH_PREFIX,
+} from '@utils/unified_push';
 
 const messages = defineMessages({
     replyTitle: {
@@ -86,11 +95,62 @@ class PushNotificationsSingleton {
         if (!isRegistered) {
             await requestNotifications(['alert', 'sound', 'badge']);
         }
+
+        // FCM needs Google Play Services. Without it the token registration below would
+        // fail silently, so the endpoint comes from a UnifiedPush distributor instead.
+        if (await shouldUseUnifiedPush()) {
+            await this.registerUnifiedPush();
+            return;
+        }
+
         Notifications.registerRemoteNotifications();
 
         // Never call Notifications.registerPushKit() — PushKit is owned by
         // @mattermost/calls-native; a second PKPushRegistry would break it.
     }
+
+    registerUnifiedPush = async () => {
+        const endpoint = await requestUnifiedPushEndpoint();
+        if (!endpoint) {
+            logWarning('UnifiedPush: no endpoint available, push notifications are disabled until a distributor is installed');
+            return;
+        }
+
+        const token = buildUnifiedPushDeviceToken(endpoint);
+        const previousToken = await getDeviceToken();
+        if (previousToken === token) {
+            logDebug('UnifiedPush: endpoint unchanged, nothing to report');
+            this.configured = true;
+            return;
+        }
+
+        await storeDeviceToken(token);
+        this.configured = true;
+        logDebug('UnifiedPush endpoint registered', `${UNIFIED_PUSH_PREFIX}-v1:${endpoint.slice(0, 24)}...`);
+
+        await this.reportDeviceToken(token);
+    };
+
+    // The regular flow only pushes the token to the server on the next entry/login, which
+    // would leave a freshly registered endpoint unknown until then.
+    reportDeviceToken = async (token: string) => {
+        const serverUrls = Object.keys(DatabaseManager.serverDatabases);
+        if (!serverUrls.length) {
+            return;
+        }
+
+        const {status} = await checkNotifications();
+        const notificationsDisabled = status !== RESULTS.GRANTED && status !== RESULTS.LIMITED;
+
+        await Promise.all(serverUrls.map(async (serverUrl) => {
+            try {
+                const client = NetworkManager.getClient(serverUrl);
+                await client.setExtraSessionProps(token, notificationsDisabled, nativeApplicationVersion);
+            } catch (error) {
+                logDebug('UnifiedPush: could not report the endpoint to', serverUrl, getFullErrorMessage(error));
+            }
+        }));
+    };
 
     createReplyCategory = () => {
         const replyTitle = getLocalizedMessage(DEFAULT_LOCALE, messages.replyTitle.id);
