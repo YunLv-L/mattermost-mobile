@@ -289,6 +289,13 @@ dependencies {
         implementation files("${rootProject.projectDir}/../libraries/@mattermost/intune/android/libs/Microsoft.Intune.MAM.SDK.aar")
     }
 
+    // UnifiedPush connector — replaces FCM on devices without Google Play Services.
+    // Messages are delivered by a UnifiedPush distributor (the ntfy Android app).
+    // Note: `com.github.beknoah:ntfy-android-sdk:1.0.0` does not exist on GitHub/JitPack
+    // (JitPack returns 401 / "Not found"), so the official connector from Maven Central
+    // is used instead — same protocol, maintained upstream.
+    implementation("org.unifiedpush.android:connector:3.3.6")
+
     api('io.jsonwebtoken:jjwt-api:0.12.5')
     runtimeOnly('io.jsonwebtoken:jjwt-impl:0.12.5')
     runtimeOnly('io.jsonwebtoken:jjwt-orgjson:0.12.5') {

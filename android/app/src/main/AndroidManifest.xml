@@ -101,6 +101,21 @@
       <receiver android:name=".NotificationReplyBroadcastReceiver"
                android:enabled="true"
                android:exported="false" />
+
+      <!-- UnifiedPush (ntfy) receiver: replaces FCM on devices without Google Play Services.
+           Must be exported so the distributor app can deliver events. Priority 0 beats the
+           connector library's built-in receiver (priority -500), so this one handles them. -->
+      <receiver
+          android:name=".NtfyPushService"
+          android:enabled="true"
+          android:exported="true">
+        <intent-filter>
+          <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+          <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+          <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+          <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+        </intent-filter>
+      </receiver>
       <activity
         android:name="com.mattermost.rnshare.ShareActivity"
         android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
