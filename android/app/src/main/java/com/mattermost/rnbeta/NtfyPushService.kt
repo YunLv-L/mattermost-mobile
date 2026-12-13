@@ -102,7 +102,7 @@ class NtfyPushService : MessagingReceiver() {
          * behaviour for free — receipt ACK, signature check, per-channel grouping, the reply
          * action and the "already looking at this channel" suppression.
          */
-        fun render(context: Context, payload: String) {
+        fun render(context: Context, payload: String, silent: Boolean = false) {
             val bundle = payloadToBundle(payload) ?: return
             if (bundle.isEmpty) {
                 Log.w(TAG, "Push payload carried no data, nothing to render")
@@ -111,10 +111,19 @@ class NtfyPushService : MessagingReceiver() {
 
             // ntfy replays from the last stored timestamp, and the same post can also arrive
             // twice when a socket dies mid-delivery. Keying on post_id keeps one post from
-            // producing a second notification minutes or hours later.
+            // producing a second notification minutes or hours later. Recording happens here,
+            // before the silent check, so a backlog post stays accounted for and cannot pop up
+            // again the next time it is replayed.
             val postId = bundle.getString("post_id").orEmpty()
             if (postId.isNotEmpty() && seenRecently(context, postId)) {
                 Log.i(TAG, "Skipping duplicate notification for post $postId")
+                return
+            }
+
+            // Replayed history is still handed to the app so unread messages show up, but it
+            // does not ring: the user asked to backfill quietly, mark it handled and move on.
+            if (silent) {
+                Log.i(TAG, "Captured backlog push without notifying (post $postId)")
                 return
             }
 

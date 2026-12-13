@@ -38,12 +38,14 @@ object NtfyDirect {
     private const val MAX_BACKOFF_SECONDS = 60L
 
     /**
-     * ntfy replays everything newer than `since`, so a reconnect after a long sleep would
-     * otherwise dump hours of backlog into the notification shade. Ten minutes of catch-up
-     * is enough for a network blip; anything older is already visible in the app itself.
-     * Kept as seconds because `since` is expressed in Unix seconds.
+     * How old a message may be before it counts as backlog rather than a live push.
+     *
+     * A live notification arrives within a second or two of the post, so anything older than
+     * this was published while the socket was down. Those are still replayed in full — the
+     * app needs them to show unread messages — but they are handed to the renderer in silent
+     * mode so a reconnect never turns into a burst of stale notifications.
      */
-    private const val MAX_REPLAY_SECONDS = 600L
+    private const val BACKLOG_AGE_SECONDS = 120L
     private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
     private val handler = Handler(Looper.getMainLooper())
@@ -120,14 +122,7 @@ object NtfyDirect {
 
     private fun since(context: Context): String {
         val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_TIME, 0L)
-        if (last <= 0L) {
-            return FIRST_SINCE
-        }
-
-        // Never ask for more than MAX_REPLAY_SECONDS of history: a socket that has been dead
-        // since yesterday must not turn into a screenful of yesterday's messages.
-        val floor = System.currentTimeMillis() / 1000L - MAX_REPLAY_SECONDS
-        return last.coerceAtLeast(floor).toString()
+        return if (last > 0L) last.toString() else FIRST_SINCE
     }
 
     private fun socketUrl(context: Context): String {
@@ -234,15 +229,20 @@ object NtfyDirect {
                         .apply()
                 }
 
-                Log.i(TAG, "Message received (${payload.length} chars)")
+                val age = if (time > 0L) System.currentTimeMillis() / 1000L - time else 0L
+                val backlog = age > BACKLOG_AGE_SECONDS
+
+                Log.i(TAG, "Message received (${payload.length} chars, age=${age}s, backlog=$backlog)")
                 NtfyPushState.saveLastMessage(context, EVENT_INSTANCE, payload)
-                NtfyPushService.render(context, payload)
+                NtfyPushService.render(context, payload, silent = backlog)
 
                 NtfyPushState.listener?.invoke(
                     JSONObject()
                         .put("type", NtfyPushService.EVENT_MESSAGE)
                         .put("instance", EVENT_INSTANCE)
-                        .put("data", JSONObject().put("payload", payload))
+                        .put("data", JSONObject()
+                            .put("payload", payload)
+                            .put("silent", backlog))
                         .toString(),
                 )
             }
