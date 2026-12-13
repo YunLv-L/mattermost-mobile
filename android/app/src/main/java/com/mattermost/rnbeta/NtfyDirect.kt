@@ -36,6 +36,14 @@ object NtfyDirect {
     private const val TOPIC_LENGTH = 20
     private const val FIRST_SINCE = "10m"
     private const val MAX_BACKOFF_SECONDS = 60L
+
+    /**
+     * ntfy replays everything newer than `since`, so a reconnect after a long sleep would
+     * otherwise dump hours of backlog into the notification shade. Ten minutes of catch-up
+     * is enough for a network blip; anything older is already visible in the app itself.
+     * Kept as seconds because `since` is expressed in Unix seconds.
+     */
+    private const val MAX_REPLAY_SECONDS = 600L
     private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
     private val handler = Handler(Looper.getMainLooper())
@@ -112,7 +120,14 @@ object NtfyDirect {
 
     private fun since(context: Context): String {
         val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_TIME, 0L)
-        return if (last > 0L) last.toString() else FIRST_SINCE
+        if (last <= 0L) {
+            return FIRST_SINCE
+        }
+
+        // Never ask for more than MAX_REPLAY_SECONDS of history: a socket that has been dead
+        // since yesterday must not turn into a screenful of yesterday's messages.
+        val floor = System.currentTimeMillis() / 1000L - MAX_REPLAY_SECONDS
+        return last.coerceAtLeast(floor).toString()
     }
 
     private fun socketUrl(context: Context): String {
@@ -211,9 +226,11 @@ object NtfyDirect {
 
                 val time = event.optLong("time")
                 if (time > 0L) {
+                    // Store time + 1: ntfy treats `since` inclusively, so replaying from the
+                    // bare timestamp hands the same message back on every reconnect.
                     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit()
-                        .putLong(KEY_LAST_TIME, time)
+                        .putLong(KEY_LAST_TIME, time + 1)
                         .apply()
                 }
 

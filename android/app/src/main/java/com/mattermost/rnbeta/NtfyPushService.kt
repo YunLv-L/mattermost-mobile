@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import com.wix.reactnativenotifications.core.notification.PushNotification
+import org.json.JSONArray
 import org.json.JSONObject
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.MessagingReceiver
@@ -81,6 +82,11 @@ class NtfyPushService : MessagingReceiver() {
     companion object {
         private const val TAG = "NtfyPushService"
 
+        private const val PREFS = "mattermost_ntfy_push"
+        private const val KEY_SEEN_POSTS = "seen_posts"
+        private const val SEEN_TTL_MS = 6 * 60 * 60 * 1000L
+        private const val SEEN_MAX = 300
+
         const val EVENT_NEW_ENDPOINT = "newEndpoint"
         const val EVENT_MESSAGE = "message"
         const val EVENT_REGISTRATION_FAILED = "registrationFailed"
@@ -103,10 +109,67 @@ class NtfyPushService : MessagingReceiver() {
                 return
             }
 
+            // ntfy replays from the last stored timestamp, and the same post can also arrive
+            // twice when a socket dies mid-delivery. Keying on post_id keeps one post from
+            // producing a second notification minutes or hours later.
+            val postId = bundle.getString("post_id").orEmpty()
+            if (postId.isNotEmpty() && seenRecently(context, postId)) {
+                Log.i(TAG, "Skipping duplicate notification for post $postId")
+                return
+            }
+
             try {
                 PushNotification.get(context, bundle).onReceived()
             } catch (e: Throwable) {
                 Log.w(TAG, "Could not render the push message", e)
+            }
+        }
+
+        /**
+         * Records [postId] and reports whether it had already been recorded recently.
+         *
+         * The list is kept in SharedPreferences so a process restart does not reset it, is
+         * pruned by [SEEN_TTL_MS] so it cannot grow forever, and is capped at [SEEN_MAX]
+         * entries. A payload without a post_id (registration or test frames) always passes.
+         */
+        private fun seenRecently(context: Context, postId: String): Boolean {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_SEEN_POSTS, null)
+            if (raw == null) {
+                val seed = JSONArray().put(JSONArray().put(postId).put(System.currentTimeMillis()))
+                prefs.edit().putString(KEY_SEEN_POSTS, seed.toString()).apply()
+                return false
+            }
+
+            val now = System.currentTimeMillis()
+            return try {
+                val input = JSONArray(raw)
+                val kept = JSONArray()
+                var found = false
+                for (i in 0 until input.length()) {
+                    val entry = input.optJSONArray(i) ?: continue
+                    if (now - entry.optLong(1) > SEEN_TTL_MS) {
+                        continue
+                    }
+                    if (entry.optString(0) == postId) {
+                        found = true
+                    }
+                    kept.put(entry)
+                }
+                if (!found) {
+                    kept.put(JSONArray().put(postId).put(now))
+                }
+
+                val trimmed = JSONArray()
+                val start = (kept.length() - SEEN_MAX).coerceAtLeast(0)
+                for (i in start until kept.length()) {
+                    trimmed.put(kept.getJSONArray(i))
+                }
+                prefs.edit().putString(KEY_SEEN_POSTS, trimmed.toString()).apply()
+                found
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not read the seen-posts list", e)
+                false
             }
         }
 
